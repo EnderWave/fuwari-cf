@@ -5,7 +5,7 @@ export const levels = [
 	{ id: "blue", label: "蓝及以下", source: "🟦 蓝及以下" },
 	{ id: "purple", label: "紫", source: "🟪 紫" },
 	{ id: "black", label: "黑 · NOI", source: "⬛ 黑·NOI" },
-	{ id: "rainbow", label: "彩 · NOI+/CTSC", source: "⬛+ 黑·NOI+/CTSC" },
+	{ id: "noi-plus", label: "黑 · NOI+/CTSC", source: "⬛+ 黑·NOI+/CTSC" },
 ] as const;
 
 const md = new MarkdownIt();
@@ -68,6 +68,6 @@ export function readChecklist(source: string) {
 			const [header, ...sections] = text.split(/^### /m);
 			const id = `chapter-${index + 1}`;
 			return { ...readSection(header, id), sections: sections.map((section, i) => readSection(section, `${id}-${i + 1}`)) };
-		}),
+		}).filter(chapter => chapter.title !== "总览与赛场策略"),
 	};
 }
