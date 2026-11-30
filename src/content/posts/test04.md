@@ -179,3 +179,70 @@ $$
 &\quad + [K=1]\frac{2r^{n+1}}{1+r}\sum_{j=0}^{\infty}\left(\frac{1-r}{1+r}\right)^j (2j+2)^n
 \end{aligned}
 $$
+$$
+\begin{aligned}
+\sum_{n\ge0}t(n+1)x^n&=\prod_{n\ge 1}\frac{1}{(1-x^n)^{t(n)}}\\
+\ln(F(x))&=\ln(x\prod_{n\ge 1}\frac{1}{(1-x^n)^{t(n)}})\\
+&=\ln x-\sum_{n\ge 1}t(n)\ln(1-x^n)\\
+&=\ln x+\sum_{n\ge 1}t(n)\sum_{i=1}\frac{x^{in}}{i}\\
+&=\ln x+\sum_{i=1}\frac{1}{i}\sum_{n\ge 1}t(n)x^{in}\\
+&=\ln x+\sum_{i=1}\frac{F(x^i)}{i}\\
+F(x)&=xe^{\sum_{i=1}\frac{F(x^i)}{i}}
+\end{aligned}
+$$
+$$p=998244353,q=1e9+7$$
+$$
+\begin{aligned}
+x&=py+r\\
+y&=(x-r)\times p^{-1}\\
+a\times b&=t_1q+r_1=t_2p+r_2\\
+a\times b\times p^{-1}&=t_1q\times p^{-1}+r_1\times p^{-1}=t_2+r_2\times p^{-1}\\
+a\times b\times p^{-1}-r_2\times p^{-1}&=t_1q\times p^{-1}+r_1\times p^{-1}-r_2\times p^{-1}=t_2\\
+\end{aligned}
+$$
+
+
+
+$$
+[a_1,a_2,a_3,...,a_n]
+$$
+$$
+[a_1,a_2-a_1,a_3-a_2,...,a_n-a_{n-1}]
+$$
+min=gcd
+$$
+[a_1+k,a_2-a_1,a_3-a_2,...,a_n-a_{n-1}]
+$$
+$$g=\gcd(a_2-a_1,...,a_n-a_{n-1})$$
+$$a_{min}+k=\gcd(a_{min}+k,g)$$
+$$a_{min}+k\mid g$$
+g在的因子不超过1344（1e9），240（1e6）
+那么我可以用$w(n)$的复杂度枚举$k$
+如何快速判断
+注意到合法的序列的不同的值应该不会太多，我希望能快速处理区间最小值和g的关系
+最小值的位置是不变的，每一个数会管着一个区间，可以$O(n)$计算出左右端点，那么就需要维护区间gcd不过是差的gcd，应该是要满足
+$$a_{min}+k\mid \gcd(g_l,g_r)$$，差不变，所以$g_l,g_r$不变，那么对于每个$a_{min}$计算出一个k的范围，取交集，这样的复杂度是$Tw(n)n$有点难过，但这个$w(n)$最后是去交集，是不是我只要实验合法的就可以，那么期望是
+$Tw'(n)n$？应该会快一点，是不是先找这个$\gcd(g_l,g_r)-a_{min}$最小的地方就可以这样可以最小化枚举量
+
+
+
+$$
+g=\gcd(a_1-a_0,a_2-a_1,...,a_n-a_{n-1})
+$$
+$$
+g=\gcd(a_1-a_0,a_2-a_1,...,a_{l}-a_{l-1}+k,...,a_{r+1}-a_{r}-k,...,a_n-a_{n-1})
+$$
+
+
+
+
+
+
+
+
+
+
+
+
+
+

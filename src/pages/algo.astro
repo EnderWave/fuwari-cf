@@ -1,0 +1,111 @@
+﻿---
+import MainGridLayout from "../layouts/MainGridLayout.astro";
+import source from "../content/math-and-geometry/00-总览与赛场策略/0.1-知识图谱与难度进度.md?raw";
+import { levels, readChecklist, sectionNumber } from "../utils/algo-checklist";
+import { getCollection } from "astro:content";
+import { url } from "../utils/url-utils";
+
+const notes = await getCollection("math-and-geometry", note => note.slug !== "checklist");
+const noteSlugs = new Map(notes.map(note => [sectionNumber(note.data.title), note.slug]));
+const { intro, chapters } = readChecklist(source);
+const items = chapters.flatMap(chapter => [chapter, ...chapter.sections].flatMap(section => section.items));
+---
+<MainGridLayout title="ICPC 数学与计算几何" description="按主题和学习优先级整理的 ICPC 数学与计算几何知识清单">
+	<algo-checklist class="block space-y-4" data-pagefind-body>
+		<header class="card-base p-5 md:p-8">
+			<h1 class="text-3xl font-bold text-90">ICPC 数学与计算几何</h1>
+			<div class="filters mt-5 flex flex-wrap gap-2" role="group" aria-label="按学习优先级筛选" hidden>
+				{[{ id: "all", label: "全部" }, ...levels].map(level =>
+					<button type="button" data-filter={level.id} aria-pressed={level.id === "all"}>
+						{level.id !== "all" && <i data-dot={level.id} aria-hidden="true"></i>}
+						{level.label} <small>{level.id === "all" ? items.length : items.filter(item => item.level.id === level.id).length}</small>
+					</button>
+				)}
+			</div>
+			<details class="mt-5">
+				<summary>分级与能力标签说明</summary>
+				<div class="prose dark:prose-invert custom-md" set:html={intro}></div>
+			</details>
+			<nav aria-label="章节目录" class="mt-4 border-t border-black/10 pt-4 dark:border-white/15">
+				<div class="grid sm:grid-cols-2 gap-x-5 gap-y-1">
+					{chapters.map(chapter => <a data-jump={chapter.id} href={`#${chapter.id}`}>{chapter.title.split("（")[0]}</a>)}
+				</div>
+				<div class="mt-3 flex flex-wrap gap-x-4">
+					{chapters.flatMap(chapter => chapter.sections.filter(section => !section.items.length))
+						.map(section => <a href={`#${section.id}`}>{section.title}</a>)}
+				</div>
+			</nav>
+		</header>
+		{chapters.map(chapter =>
+			<article data-chapter id={chapter.id} class="card-base min-w-0 p-5 md:p-8">
+				<h2 class="text-xl font-bold text-90">{chapter.title}</h2>
+				{[chapter, ...chapter.sections].filter(section => section !== chapter || section.intro || section.items.length).map(section =>
+					<section data-section id={section === chapter ? undefined : section.id}>
+						{section !== chapter && <div class="mt-6 mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+							<h3 class="font-bold text-lg text-90">{section.title}</h3>
+							{noteSlugs.has(sectionNumber(section.title)) &&
+								<a class="text-sm text-[var(--primary)] hover:underline" href={url(`/algo/${noteSlugs.get(sectionNumber(section.title))}/`)} aria-label={`${section.title}的小节笔记`}>小节笔记 →</a>}
+						</div>}
+						{section.intro && <div class="reading prose dark:prose-invert custom-md" set:html={section.intro}></div>}
+						{section.items.length > 0 && <ul class="divide-y divide-black/10 dark:divide-white/10">
+							{section.items.map(item => <li data-level={item.level.id} class="py-4">
+								<span class="badge"><i data-dot={item.level.id} aria-hidden="true"></i>{item.level.label}</span>
+								{item.checked && <span class="ml-2 text-sm text-75">✓ 已完成</span>}
+								<div class="reading prose dark:prose-invert custom-md" set:html={item.html}></div>
+							</li>)}
+						</ul>}
+					</section>
+				)}
+			</article>
+		)}
+	</algo-checklist>
+</MainGridLayout>
+
+<script>
+	class AlgoChecklist extends HTMLElement {
+		connectedCallback() {
+			const filters = this.querySelector<HTMLElement>(".filters")!;
+			filters.hidden = false;
+			filters.onclick = event => {
+				const button = (event.target as Element).closest<HTMLButtonElement>("button[data-filter]");
+				if (!button) return;
+				const level = button.dataset.filter;
+				for (const option of filters.querySelectorAll("button")) {
+					option.setAttribute("aria-pressed", String(option === button));
+				}
+				for (const item of this.querySelectorAll<HTMLElement>("[data-level]")) {
+					item.hidden = level !== "all" && item.dataset.level !== level;
+				}
+				for (const section of this.querySelectorAll<HTMLElement>("[data-section]")) {
+					section.hidden = !!section.querySelector("[data-level]") && !section.querySelector("[data-level]:not([hidden])");
+				}
+				for (const chapter of this.querySelectorAll<HTMLElement>("[data-chapter]")) {
+					chapter.hidden = !chapter.querySelector("[data-section]:not([hidden])");
+					this.querySelector<HTMLElement>(`[data-jump="${chapter.id}"]`)!.hidden = chapter.hidden;
+				}
+			};
+		}
+	}
+	if (!customElements.get("algo-checklist")) customElements.define("algo-checklist", AlgoChecklist);
+</script>
+
+<style>
+	algo-checklist [hidden] { display: none !important; }
+	.filters button, .badge { display: inline-flex; align-items: center; gap: .4rem; border-radius: 2rem; }
+	.filters button { padding: .45rem .8rem; background: var(--btn-regular-bg); color: var(--btn-content); }
+	.filters button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--primary); font-weight: 700; }
+	.filters small { font-variant-numeric: tabular-nums; }
+	[data-dot] { display: inline-block; width: .72rem; height: .72rem; border-radius: 50%; border: 1px solid #8888; }
+	[data-dot=blue] { background: #3783da; }
+	[data-dot=purple] { background: #a45ae3; }
+	[data-dot=black] { background: #20202a; border-color: #92929c; }
+	[data-dot=rainbow] { background: conic-gradient(#ff718c, #ffba59, #65c992, #65abef, #ad80e7, #ff718c); }
+	.badge { color: var(--btn-content); font-size: .83rem; font-weight: 600; margin-bottom: .35rem; }
+	nav a, summary { color: var(--primary); cursor: pointer; }
+	nav a:hover { text-decoration: underline; }
+	article, section { scroll-margin-top: 5rem; }
+	.reading { max-width: 100%; overflow-x: auto; overflow-wrap: anywhere; }
+	.reading :global(p:first-child) { margin-top: 0; }
+	.reading :global(p:last-child) { margin-bottom: 0; }
+	.reading :global(table) { min-width: 34rem; }
+</style>

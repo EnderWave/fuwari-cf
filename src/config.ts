@@ -43,6 +43,7 @@ export const navBarConfig: NavBarConfig = {
 	links: [
 		LinkPreset.Home,
 		LinkPreset.Archive,
+		{ name: "算法竞赛", url: "/algo/" },
 		LinkPreset.Links,
 		LinkPreset.About,
 		{

@@ -23,6 +23,12 @@ const specCollection = defineCollection({
 	schema: z.object({}),
 });
 export const collections = {
+	"math-and-geometry": defineCollection({
+		schema: z.object({
+			title: z.string(),
+			aliases: z.array(z.string()).default([]),
+		}),
+	}),
 	posts: postsCollection,
 	spec: specCollection,
 };

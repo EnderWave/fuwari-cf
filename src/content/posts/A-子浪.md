@@ -969,11 +969,20 @@ int main() {
 从根节点开始，设此时根节点为$u$，其子节点为$v_1,v_2,...,v_m$，且按照$val$从大到小排序。
 先更新其子节点
 $$
-val_{v_1}=\lfloor\frac{val_u+(val_{v_1}\bmod (val_u+(u\bmod 2)))}{2}\rfloor
+val_{v_1}=\lfloor\frac{val_u\oplus(val_{v_1}\bmod (val_u+1))}{2}\rfloor
 $$
 $$
-val_{v_i}=\lfloor\frac{val_{v_{i-1}}+(val_{v_i}\bmod (val_{v_{i-1}}+(v_{i-1}\bmod 2)))}{2}\rfloor
+val_{v_i}=\lfloor\frac{val_{v_{i-1}}\oplus(val_{v_i}\bmod (val_{v_{i-1}}+1))}{2}\rfloor
 $$
 注意，是用更新后的值更新排在后面的值
 输出更新$K$次后的所有权值的异或和
 $N\le 10^5,val\le 10^{18},K\le 10^7$
+
+多组测试（$T\le20$）。每组给定三个正整数 $n,k,m$（$1\le n,k \le 10^{12}$，$2\le m\le 10^{12}$），求有多少个整数 $x\in [1,n]$ 满足：
+$$\gcd(x,n)=\gcd(x+k,n)=\gcd(x+2k,n)=\dots=\gcd(x+(m-1)k,n)$$
+给定一个素数 $p$（$2 \le p \le 10^9$）和 $n$ 个整数 $a_1, a_2, \dots, a_n \in [1, p - 1]$（$n \le 5 \times 10^4$）。 Alice 和 Bob 轮流操作：每次选择一个数 $a_i$ 和一个正整数 $k$，把 $a_i$ 替换为 $b = a_i^k \bmod p$，但要求**不存在正整数 $m$ 使得 $b^m \equiv a_i \pmod p$**（即不能靠继续取幂变回去）。无法操作者输，判断谁赢。
+
+给定一个正整数 $N\le 10^{10}$。对于每个整数 $n \in [1, N]$，Alice 和 Bob 在 $n$ 上玩一场双人博弈，由 Alice 先手：
+ 每回合，当前玩家需要选择一个质数 $p$ 和一个正整数 $c$，满足 $p^c \mid n$，然后将 $n$ 替换为 $n / p^c$。
+ 无法进行合法操作（即 $n = 1$）的玩家判负。
+假设双方均采取最优策略。请你求出在 $1, 2, \dots, N$ 这 $N$ 个初始局面中，有多少个整数 $n$ 使得**后手（Bob）必胜**。

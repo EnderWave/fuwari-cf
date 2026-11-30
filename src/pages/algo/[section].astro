@@ -1,0 +1,29 @@
+---
+import { getCollection, render } from "astro:content";
+import Markdown from "../../components/misc/Markdown.astro";
+import MainGridLayout from "../../layouts/MainGridLayout.astro";
+import source from "../../content/math-and-geometry/00-总览与赛场策略/0.1-知识图谱与难度进度.md?raw";
+import { readChecklist, sectionNumber } from "../../utils/algo-checklist";
+import { url } from "../../utils/url-utils";
+
+export async function getStaticPaths() {
+	const sections = readChecklist(source).chapters.flatMap(chapter => chapter.sections);
+	const notes = await getCollection("math-and-geometry", note => note.slug !== "checklist");
+	return notes.flatMap(note => [note.slug, ...note.data.aliases].map(section => ({
+		params: { section },
+		props: { note, anchor: sections.find(section => sectionNumber(section.title) === sectionNumber(note.data.title))?.id },
+	})));
+}
+const { note, anchor } = Astro.props;
+if (Astro.params.section !== note.slug) {
+	return Astro.redirect(url(`/algo/${note.slug}/`) + (Astro.params.section === "uoj-37" ? "#uoj-37" : ""), 301);
+}
+const { Content } = await render(note);
+---
+<MainGridLayout title={note.data.title}>
+	<article class="card-base p-5 md:p-8">
+		<a class="text-sm text-[var(--primary)] hover:underline" href={url("/algo/") + (anchor ? `#${anchor}` : "")}>← 返回算法竞赛清单</a>
+		<h1 class="my-5 text-2xl font-bold text-90">{note.data.title}</h1>
+		<Markdown class="overflow-x-auto"><Content /></Markdown>
+	</article>
+</MainGridLayout>
