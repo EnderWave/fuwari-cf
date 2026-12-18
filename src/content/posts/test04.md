@@ -234,15 +234,63 @@ g=\gcd(a_1-a_0,a_2-a_1,...,a_{l}-a_{l-1}+k,...,a_{r+1}-a_{r}-k,...,a_n-a_{n-1})
 $$
 
 
+$f(a,b)$表示$a$先归零的概率
+$f(0,b)=1,f(a,0)=0$
+$$
+\begin{aligned}
+f(a,b)&=\frac{1}{2}(f(a-1,b)+f(a,b-1))\\
+\end{aligned}
+$$
+$$
+\begin{aligned}
+f(s,h_1,h_2,w_1,w_2)=\frac{1}{s+h_1+h_2+w_1+w_2}\sum_{\{h_1,h_2,w_1,w_2\}}\sum_i f(s,i,h_2,w_1,w_2)
+\end{aligned}
+$$
 
 
+$i$满足，没有$[A+B\times i,A+C\times i]$是$D$的倍数
+首先$len=(C-B)i<D$
+$i<\lfloor\frac{D}{C-B}\rfloor$
+中间没有$D$的倍数说明$\lfloor\frac{A+B\times i}{D}\rfloor=\lfloor\frac{A+C\times i}{D}\rfloor$
+还要满足$(A+C\times i)\bmod D-(A+B\times i)\bmod D>0$
+$$
+\begin{aligned}
+&(A+C\times i)\bmod D-(A+B\times i)\bmod D>0\\
+&A+C\times i -\lfloor\frac{A+C\times i}{D}\rfloor D>A+B\times i -\lfloor\frac{A+B\times i}{D}\rfloor D\\
+&C\times i -\lfloor\frac{A+C\times i}{D}\rfloor D>B\times i -\lfloor\frac{A+B\times i}{D}\rfloor D\\
+&C\times i -B\times i> \lfloor\frac{A+C\times i}{D}\rfloor D-\lfloor\frac{A+B\times i}{D}\rfloor D\\
+\end{aligned}
+$$
+显然，只需要$\lfloor\frac{A+B\times i}{D}\rfloor=\lfloor\frac{A+C\times i}{D}\rfloor$就可以了
+注意到$\lfloor\frac{A+C\times i}{D}\rfloor\ge \lfloor\frac{A+B\times i}{D}\rfloor$
+是不是直接二分就可以？
 
 
+显然$X=X_1+X_2+...+X_n$，$X_i$为01分布
+$$E[X_i]=\frac{A_i+B_i}{2}$$
+$$V[X_i]=\frac{(A_i-E[X_i])^2+(B_i-E[X_i])^2)}{2}=\frac{(A_i-B_i)^2}{4}$$
+$$V[X]=E[X^2]-(E[X])^2$$
+
+$$X=\sum_{i=1}^{2N}[I_i!=0]$$
+$$P(I_i=0)=(\frac{1}{2})^{cnt_i}$$
+$$EX=p,VX=p(1-p)$$
+$$
+\begin{aligned}
+X^2&=(\sum_{i=1}^{2N}[I_i=1])^2\\
+&=\sum_{i=1}^{2N}[I_i=1]+2\sum_{i<j}[I_i=1][I_j=1]\\
+E[X^2]&=\sum_{i=1}^{2N}p_i+\sum_{i=1}^{2N}p_i(1-p_i)+2\sum_{i<j}Cov(X_i,X_j)\\
+\end{aligned}
+$$
+注意到只有$O(n)$项$Cov$不为$0$
+$Cov(X_i,Y_i)=p(i,j)-p_ip_j$
 
 
+$$
+\begin{aligned}
+\sum_{i=1}^{N}\lfloor\sqrt A\times i \rfloor&=\\
+\lfloor\sqrt A\times i \rfloor&=k\\
+k\le\sqrt A\times i &<k+1\\
+\frac{k}{\sqrt{A}}\le i&<\frac{k+1}{\sqrt{A}}\\
 
-
-
-
-
-
+\end{aligned}
+$$
