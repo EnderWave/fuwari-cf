@@ -14,6 +14,7 @@ description: 虚拟内存三大核心作用、页表与 TLB 地址翻译、14 �
 
 ## 导读
 
+如果只用一句话概括第 9 章：**虚拟内存（Virtual Memory）是操作系统和硬件联合上演的一场“魔术”——它让每个程序都以为自己独占了一整块干净、连续、超大的内存条，哪怕电脑实际内存不大、同时跑着上百个软件。** 而下半章的**动态内存分配（`malloc`/`free`）**，讲的则是程序拿到一大块堆内存后，怎么像“切蛋糕和拼蛋糕”一样高效管理零散空间。
 
 1. **9.1–9.6 虚拟内存概念与地址翻译（Virtual Memory: Concepts）**：物理寻址与虚拟寻址、虚拟内存的三大角色（DRAM 缓存、内存管理、内存保护）、页表（Page Table）与缺页异常处理（Demand Paging）、TLB 加速与多级页表。
 
@@ -24,18 +25,14 @@ description: 虚拟内存三大核心作用、页表与 TLB 地址翻译、14 �
 4. **9.9–9.11 动态内存分配进阶、垃圾回收与内存缺陷（Advanced Concepts）**：显式空闲链表（Explicit Free List）与 LIFO/地址序插入策略、分离空闲链表（Segregated Free List）、垃圾回收（Mark-and-Sweep 算法与 C 语言保守式 GC 平衡树改造），以及 C 语言指针声明法则与 10 类致命内存 Bug 全解。
 
 :::note[核心思想：程序员视角 vs. 系统视角]
-
 * **程序员视角（Programmer's View）**：每个进程都拥有自己独占的、私有的、连续的线性虚拟地址空间（Private Linear Address Space），并且不会受到其他进程的破坏。
 
 * **系统视角（System View）**：虚拟内存通过硬件 MMU（内存管理单元）与操作系统内核的精密配合，把主存 DRAM 作为磁盘虚存页的高速缓存（得益于局部性原理），不仅简化了链接、加载与内存分配，还在每次访存的地址翻译处提供了天然的权限检查点（Interpositioning Point）。
-
 :::
 
 :::tip[学习重点]
-
 - 沿虚拟地址、TLB、页表到物理地址的路径完成地址翻译。
 - 分析缺页与内存映射，再用块布局理解分配器的对齐、分割和合并。
-
 :::
 
 ## 一、虚拟内存核心概念与地址翻译（VM: Concepts）
@@ -58,13 +55,11 @@ description: 虚拟内存三大核心作用、页表与 TLB 地址翻译、14 �
 * **物理地址空间（Physical Address Space）**：含 $M = 2^m$ 个物理地址的集合 $P = \{0, 1, 2, \dots, M-1\}$（对应物理内存容量 $M$ 字节）。
 
 :::important[为什么需要虚拟内存（Why Virtual Memory）？三大核心作用]
-
 1. **高效使用主存（VM as a Tool for Caching）**：把主存 DRAM 作为存储在磁盘上的虚拟地址空间的高速缓存，仅将当前活跃区域保留在 DRAM 中，按需在磁盘与主存之间换入换出。
 
 2. **简化内存管理（VM as a Tool for Memory Management）**：为每个进程提供完全一致的统一线性地址空间（Uniform Linear Address Space），从而极大简化链接（Linking）、加载（Loading）、代码共享（Sharing）和物理内存分配（Allocation）。
 
 3. **隔离并保护地址空间（VM as a Tool for Memory Protection）**：通过在页表项中添加权限位，防止一个进程篡改另一个进程的内存，同时禁止用户程序非法访问特权级的内核代码与数据。
-
 :::
 
 ### 1.2 虚拟内存作为缓存工具（VM as a Tool for Caching）
@@ -106,7 +101,7 @@ description: 虚拟内存三大核心作用、页表与 TLB 地址翻译、14 �
 
 * **情况 C：Valid = 0 且地址字段非空（未缓存 Uncached）**：地址字段指向该虚拟页在磁盘（Swap 空间或磁盘文件）上的起始位置。
 
-```
+```text title="内存常驻页表结构示意"
              内存常驻页表 (Page Table in DRAM)
            +-------+--------------------------+
     PTE 0  |   0   |           null           |  --> 未分配 (Unallocated)
@@ -134,7 +129,6 @@ description: 虚拟内存三大核心作用、页表与 TLB 地址翻译、14 �
 3. **分配新页面（Allocating Pages，Slide 17）**：当程序调用 `malloc` 申请新内存或内核分配新页（如分配 `VP 5`）时，内核在磁盘上留出空间，并将 `PTE 5` 从 `null` 更新为指向磁盘上新创建的 `VP 5`（此时 `Valid` 仍为 `0`，等到首次真正读写时再触发缺页调入）。
 
 :::tip[关键术语：按需页面调度（Demand Paging）与工作集（Working Set / Thrashing）]
-
 * **按需页面调度（Demand Paging）**：直到发生缺页不命中（Miss）时才把页面从磁盘换入 DRAM 的策略称为按需页面调度，所有现代操作系统均采用此策略。
 
 * **工作集（Working Set）与抖动（Thrashing，Slide 18）**：由于时间局部性，程序在任意时刻往往只集中访问一小部分活跃的虚拟页面，这组活跃页称为**工作集（Working Set）**。
@@ -142,7 +136,6 @@ description: 虚拟内存三大核心作用、页表与 TLB 地址翻译、14 �
   * 若单个进程的 $\text{Working Set Size} < \text{Main Memory Size}$，在经历最初的强制性不命中（Compulsory Misses）后，工作集全部常驻内存，虚拟内存运行极快。
 
   * 若多个并发进程的工作集总和 $\sum (\text{Working Set Sizes}) > \text{Main Memory Size}$，系统会陷入页面在内存与磁盘之间不停换入换出的性能崩溃状态，称为**抖动（Thrashing）**。
-
 :::
 
 ### 1.3 虚拟内存作为内存管理工具（VM as a Tool for Memory Management）
@@ -172,9 +165,7 @@ description: 虚拟内存三大核心作用、页表与 TLB 地址翻译、14 �
 我们将地址翻译视为一个映射函数 $\text{MAP}: V \to P \cup \{\varnothing\}$：
 
 $$
-
 \text{MAP}(a) = \begin{cases} a', & \text{若虚拟地址 } a \text{ 处的数据位于物理内存地址 } a' \in P \text{ 中} \\ \varnothing, & \text{若虚拟地址 } a \text{ 处的数据不在物理内存中（未分配或在磁盘上）} \end{cases}
-
 $$
 
 #### 地址翻译符号汇总表（Slide 27）
@@ -232,9 +223,7 @@ CPU 内有一个控制寄存器叫**页表基址寄存器（Page Table Base Regi
 * 若 TLB 有 $T = 2^t$ 个组（Sets），则 MMU 将虚拟页号 $\text{VPN}$ 拆分为两部分：低 $t$ 位作为 $\text{TLBI}$**（TLB Index）** 选中对应组，高 $n-p-t$ 位作为 $\text{TLBT}$**（TLB Tag）** 与该组内各行的 Tag 并行比对：
 
   $$
-
   \underbrace{\overbrace{\text{TLBT}}^{n-p-t\text{ bits}} \;\; \overbrace{\text{TLBI}}^{t\text{ bits}}}_{\text{VPN } (n-p\text{ bits})} \;\; \underbrace{\text{VPO}}_{p\text{ bits}}
-
   $$
 
 * **TLB 命中（TLB Hit，Slide 34）**：步骤 1（CPU 发 VA）$\to$ 步骤 2–3（MMU 在片内 TLB 中直接取出 PTE，**0 次主存/L1 访问**）$\to$ 步骤 4（MMU 发 PA 到 Cache/Memory）$\to$ 步骤 5（返回 Data）。
@@ -250,9 +239,7 @@ CPU 内有一个控制寄存器叫**页表基址寄存器（Page Table Base Regi
 * 单级页表需要包含 $2^{48 - 12} = 2^{36}$ 个 PTE，总大小高达：
 
   $$
-
   2^{48} \times 2^{-12} \times 2^3 = 2^{39}\text{ bytes} = 512\text{ GB}
-
   $$
 
   仅仅为了一个进程维护一张空页表就要吃掉 $512\text{ GB}$ 内存，这是完全不可接受的！
@@ -344,7 +331,7 @@ CPU 内有一个控制寄存器叫**页表基址寄存器（Page Table Base Regi
 
 1. **展开为 14 位二进制**：`0x03D4` $= \text{00 0011 1101 0100}_2$：
 
-   ```
+   ```text title="VA 0x03D4 位域切分"
    Bit:   13 12 11 10  9  8 |  7  6 |  5  4  3  2  1  0
    Bin:    0  0  0  0  1  1 |  1  1 |  0  1  0  1  0  0
           <---- TLBT ----->   <TLBI>  <----- VPO ----->
@@ -371,7 +358,7 @@ CPU 内有一个控制寄存器叫**页表基址寄存器（Page Table Base Regi
 
    * 将 $\text{PPN} = \text{001101}_2$ 与 $\text{PPO} = \text{VPO} = \text{010100}_2$ 拼接，得物理地址二进制：
 
-     ```
+     ```text title="PA 位域切分 (VA 0x03D4)"
      Bit:   11 10  9  8  7  6 |  5  4  3  2 |  1  0
      Bin:    0  0  1  1  0  1 |  0  1  0  1 |  0  0
             <--- PPN / CT --->  <--- CI --->  <CO>
@@ -385,7 +372,7 @@ CPU 内有一个控制寄存器叫**页表基址寄存器（Page Table Base Regi
 
 1. **展开为 14 位二进制**：`0x0020` $= \text{00 0000 0010 0000}_2$：
 
-   ```
+   ```text title="VA 0x0020 位域切分"
    Bit:   13 12 11 10  9  8 |  7  6 |  5  4  3  2  1  0
    Bin:    0  0  0  0  0  0 |  0  0 |  1  0  0  0  0  0
           <---- TLBT ----->   <TLBI>  <----- VPO ----->
@@ -410,7 +397,7 @@ CPU 内有一个控制寄存器叫**页表基址寄存器（Page Table Base Regi
 
    * 拼接 $\text{PPN} = \text{101000}_2$ 与 $\text{PPO} = \text{100000}_2$：
 
-     ```
+     ```text title="PA 位域切分 (VA 0x0020)"
      Bit:   11 10  9  8  7  6 |  5  4  3  2 |  1  0
      Bin:    1  0  1  0  0  0 |  1  0  0  0 |  0  0
             <--- PPN / CT --->  <--- CI --->  <CO>
@@ -474,7 +461,6 @@ Core i7 采用 **48 位虚拟地址（VA）** 和 **52 位物理地址（PA）**
   * `XD` (Bit 63, Execute Disable)：不可执行位（即 NX 位），置 `1` 时禁止从该页取指执行，防御缓冲区溢出代码注入攻击。
 
 :::important[加速 L1 Cache 访问的精妙技巧：VIPT（虚拟索引、物理标记，Slide 18）]
-
 观察 Core i7 的物理地址（52 bits）在访问 L1 d-cache（64 组 $= 2^6$ 组，块大小 $64\text{ B} = 2^6\text{ B}$）时的切分：
 
 * 块偏移 $\text{CO}$ 占低 6 位（bits `5..0`），组索引 $\text{CI}$ 占中间 6 位（bits `11..6`），标记 $\text{CT}$ 占高 40 位（bits `51..12`，即 $\text{PPN}$）。
@@ -482,7 +468,6 @@ Core i7 采用 **48 位虚拟地址（VA）** 和 **52 位物理地址（PA）**
 * 注意到 $\text{CI}$ 和 $\text{CO}$ 合计正好是低 **12 位**，落在了无需翻译、在虚拟地址与物理地址中完全一致的 $\text{VPO}/\text{PPO}$**（12 bits）** 内部！
 
 * 因此，当 CPU 发出虚拟地址时，硬件可以**一边把** $\text{VPN}$ **送给 TLB 做地址翻译，一边同时把** $\text{VPO}$ **的高 6 位（**$\text{CI}$**）送给 L1 Cache 选中对应的缓存组并读出 8 路候选行的 Tag**！等 TLB 命中输出 40 位 $\text{PPN}$（即 $\text{CT}$）时，立即与读出的 8 个 Tag 做比对。这种设计称为 **Virtually Indexed, Physically Tagged（VIPT，虚拟索引、物理标记）**，这也是为什么 L1 Cache 容量通常被精心设计为 `组数 × 块大小 ≤ 页大小 (4 KB)`（$64 \times 64\text{ B} = 4096\text{ B}$）。
-
 :::
 
 #### Linux 进程虚拟地址空间与缺页异常处理（Slides 19–21）
@@ -570,7 +555,7 @@ Linux 通过将一个虚拟内存区域（`vm_area_struct`）与磁盘上的一�
 
 应用程序可以直接调用 `mmap` 函数创建新的虚拟内存区域并将文件对象映射进去：
 
-```
+```c title="mmapcopy.c：使用 mmap 零拷贝输出文件内容 (Slides 30-32)"
 #include "csapp.h"
 
 // 原型：void *mmap(void *start, int len, int prot, int flags, int fd, int offset);
@@ -650,9 +635,7 @@ int main(int argc, char **argv)
    * **前** $k+1$ **个请求后的峰值内存利用率** $U_k$：
 
      $$
-
      U_k = \frac{\max_{i \le k} P_i}{H_k}
-
      $$
 
 #### 为什么内存利用率会下降？内部碎片 vs. 外部碎片（Slides 12–14）
@@ -679,14 +662,21 @@ int main(int argc, char **argv)
 #### 头部字段（Header）与最低位压缩技巧（Slides 16, 19–20）
 
 为了知道每个块的大小和分配状态，我们在每个块的 Payload 前面加 1 个字（1 word = 4 Bytes）的**头部（Header）**。如果用两个字分别存 `size` 和 `allocated` 太浪费空间；注意到如果所有块都按双字（8 字节）对齐，块大小 `size` 必定是 8 的倍数，其二进制最低 3 位恒为 `000`！因此我们可以直接利用最低 1 位（Bit 0）作为分配标志位 $a$：
-
 $$
-
 \text{Header Word} = \text{Block Size} \mid a, \quad \text{其中 } a = \begin{cases} 1, & \text{Allocated block (已分配)} \\ 0, & \text{Free block (空闲块)} \end{cases}
-
 $$
 
-读取块大小时，只需用位掩码抹去最低位：`size = *p & -2`（或按 8 字节对齐用 `*p & ~0x7`）。通过每个块头部的 `size` 字段，我们可以把堆中**所有的块（无论已分配还是空闲）**像隐式链表一样从头到尾串联起来（最后以一个 `size=0, a=1` 即 `0/1` 的特殊终止头部 Epilogue 结尾），这称为**隐式空闲链表（Implicit Free List）**。
+读取块大小时，只需用位掩码抹去最低位：`size = *p & -2`（或按 8 字节对齐用 `*p & ~0x7`）。通过每个块头部的 `size` 字段，我们可以把堆中**所有的块（无论已分配还是空闲）**像隐式链表一样从头到尾串联起来这称为**隐式空闲链表（Implicit Free List）**。
+
+:::tip[实验 9 核心技巧：为什么堆的开头和结尾要放“序言块”和“结尾块”哨兵？]
+在实现带边界标记的合并（Coalescing）时，如果释放的是堆里的第一个块或最后一个块，往前或往后查邻居本来很容易越界。CS:APP 和实验 9 用了三个精巧的**哨兵字（Sentinels）**彻底消除所有边界 `if` 判断：
+- **堆最开头（起始填充字 + 序言块 Prologue）**：先放 1 个 4 字节未使用的填充字（保证后面有效载荷按 8 字节对齐），紧接着放一个 **8 字节的已分配序言块（Prologue Block：`8/1` 头部 + `8/1` 脚部，无有效载荷）**——这样堆里第一个真实块往前看时，永远会看到一个“已分配”的假邻居，绝不会越界合并！
+- **堆最末尾（结尾块 Epilogue）**：放一个 4 字节的特殊头部 **`0/1`**（大小为 `0`、已分配位为 `1`）——这样堆里最后一个真实块往后看时，也永远会看到一个“已分配”的假邻居，同时遍历到 `size == 0` 就知道到堆尾了！
+```text title="带哨兵的隐式空闲链表完整堆布局 (Lab 9 必备)"
+| 填充字 (0) | 序言头 (8/1) | 序言脚 (8/1) | ... 真实已分配/空闲块 ... | 结尾头 (0/1) |
+  4 Bytes      4 Bytes        4 Bytes                                   4 Bytes
+```
+:::
 
 #### 三大放置策略（Placement Policies，Slide 21）
 
@@ -694,7 +684,7 @@ $$
 
 1. **首次适配（First Fit）**：从堆起始位置开始线性扫描，选择**第一个**大小满足要求的空闲块：
 
-   ```
+   ```c title="首次适配 (First Fit) 线性搜索代码"
    p = start;
    while ((p < end) &&              // 尚未到达堆尾
           ((*p & 1) ||              // 已分配块则跳过
@@ -716,7 +706,7 @@ $$
 
 如果找到的空闲块大小 `oldsize` 大于对齐后的所需块大小 `newsize`，可以把空闲块一分为二：
 
-```
+```c title="空闲块分割 (Splitting) 核心代码"
 void addblock(ptr p, int len) {
     int newsize = ((len + 1) >> 1) << 1; // 向上取整到偶数个字（双字对齐）
     int oldsize = *p & -2;               // 屏蔽最低位，取出原空闲块大小
@@ -752,14 +742,18 @@ void addblock(ptr p, int len) {
 | **Case 4** | **Free (**$m_1/0$**)** | **Free (**$m_2/0$**)** | 同时吸收前后两块，将前驱块的 Header 与后继块的 Footer 均更新为 $(n+m_1+m_2)/0$。 | $n + m_1 + m_2$ |
 
 :::tip[边界标记的工程优化：如何省掉已分配块的 Footer？（Slide 31）]
-
 * **问题**：每个块都带 Header + Footer 会额外消耗 2 个字，增加内部碎片。哪些块才真正需要 Footer？
 
 * **解答**：我们在向前合并时，只有在前一个块是空闲块（Free）时才需要通过它的 Footer 查出它的长度 $m_1$；如果前一个块是已分配的（Allocated），我们根本不需要知道它的长度，只需要知道“它是已分配的”即可！
 
-* **优化方案**：利用当前块 Header 中闲置的次低位（Bit 1）记录“前一个物理块是否已分配（Prev-Allocated Bit）”**。这样一来，**已分配块完全不需要 Footer（省出的 1 个字直接归入 Payload）**，只有**空闲块才需要保留 Footer！
-
+* **优化方案**：利用当前块 Header 中闲置的次低位（Bit 1）记录“前一个物理块是否已分配（Prev-Allocated Bit）”**。这样一来，**已分配块完全不需要 Footer（省出的 1 个字直接归入 Payload）**，只有**空闲块才需要保留 Footer**！
 :::
+
+#### 立即合并 vs. 推迟合并，以及隐式空闲链表复杂度小结（Slide 32）
+
+- **立即合并（Immediate Coalescing）**：每次调用 `free(p)` 时立刻检查并合并前后空闲块。实现简单，但存在**抖动风险**——如果程序反复申请并释放同样大小的块，就会陷入“刚合并又立刻分割”的无效折腾。
+- **推迟合并（Deferred Coalescing）**：`free(p)` 时先不合并，等到某次 `malloc` 找不到足够大的空闲块时，再顺便扫描并合并相邻空闲块，以此提升常见场景的吞吐率。
+- **隐式空闲链表复杂度**：分配 `malloc` 最坏需要遍历堆中**全部块**（含已分配和空闲块），耗时 **$O(N_{\text{all}})$**；带边界标记的释放与合并 `free` 只需常数时间 **$O(1)$**。
 
 ## 四、显式/分离空闲链表、垃圾回收与 C 内存缺陷（Advanced Concepts）
 
@@ -771,7 +765,7 @@ void addblock(ptr p, int len) {
 
 * 因为空闲块的 Payload 区域本来就没有存用户数据，我们可以直接复用空闲块内部的 Payload 空间，存入两个指针：**`Next`（后继空闲块指针）** 和 **`Prev`（前驱空闲块指针）**，同时依然保留头尾的 Boundary Tags 以便按物理地址合并（Slide 4）：
 
-  ```
+  ```text title="显式空闲链表块结构对比"
   已分配块 (Allocated):                空闲块 (Free Block):
   +--------------------+              +--------------------+
   |      Size      | a |  <-- Header  |      Size      | a |  (a = 0)
@@ -864,7 +858,7 @@ Mark-and-Sweep 建立在 `malloc/free` 之上，平时直接调用 `malloc` 分�
 
    * 若某块的 `mark bit == 0` 且处于已分配状态（说明不可达，是垃圾），则直接调用 `free(p)` 将其回收归还给空闲链表！
 
-```
+```c title="Mark-and-Sweep 垃圾回收伪代码 (Slides 25-26)"
 // 阶段 1：从每个 root 调用 mark(root)，深度优先标记所有可达块
 ptr mark(ptr p) {
     if (!is_ptr(p)) return;          // 若 p 不是指向堆内已分配块的指针，直接返回
@@ -887,14 +881,17 @@ ptr sweep(ptr p, ptr end) {
 }
 ```
 
-:::caution[为什么 C/C++ 只能实现“保守式垃圾回收（Conservative GC）”？（Slide 27）]
+:::note[延伸补充：经典垃圾回收四大流派与 GC 三大前提假设（Slides 21–22）]
+- **四大经典垃圾回收算法**：除了上述的**标记-清除（Mark-and-Sweep）**外，还有**引用计数（Reference Counting）**（每个对象记录被指向次数，归零即回收，但无法解决循环引用）、**复制收集（Copying Collection）**（将存活对象搬到另一半内存并紧凑排列）和**分代收集（Generational Collection）**（基于“大多数对象朝生夕死”的经验，重点高频回收年轻代）。
+- **GC 正确工作的 3 条前提假设**：(1) 内存管理器能分清哪些字是指针、哪些不是；(2) 所有指针都指向块的开头（或能定位到开头）；(3) **应用程序不能通过异或（XOR）编码等技巧故意“隐藏”指针**（否则 GC 会误判为不可达并错误回收正在使用的内存！）。
+:::
 
+:::caution[为什么 C/C++ 只能实现“保守式垃圾回收（Conservative GC）”？（Slide 27）]
 1. **缺乏精确指针类型信息**：C 语言允许任意整数与指针强制类型转换，如果某个 `int` 变量的值恰好等于堆中某个垃圾块的地址，GC 无法区分它是整数还是指针，只能保守地（Conservatively）将其当作指针，导致部分垃圾无法被回收。
 
 2. **指针可以指向块的中间（Interior Pointers）**：在 C 语言中，指针 `ptr` 往往通过指针算术指向一个已分配块的内部中间位置（而非头部起始处），此时怎么找到该块的 Header 来读取长度和置 `mark bit`？
 
    * **解决方案**：使用一棵平衡二叉树（Balanced Binary Tree，如红黑树）维护当前所有已分配块，以块的起始地址（Start-of-block）作为键值 Key，并在每个已分配块的 Header 中额外增加两个字存放左、右子树指针 `Left`（较小地址）和 `Right`（较大地址），从而在 $O(\log N)$ 时间内由任意内部指针定位到所属块的头部。
-
 :::
 
 ### 4.4 C 语言运算符优先级、复杂指针声明与 10 大内存缺陷（Slides 28–44）
@@ -976,7 +973,15 @@ ptr sweep(ptr p, ptr end) {
 
    * **调试利器（Slide 44）**：使用 `gdb` 定位空指针/坏指针解引用，编写堆一致性检查器（Heap Consistency Checker），使用二进制动态插桩工具 **`valgrind`** 检测未初始化读取、越界读写、Double Free 和内存泄漏，或设置环境变量 `MALLOC_CHECK_=3` 开启 `glibc` 内置分配检查。
 
-## 五、复习检查
+## 五、复习自测与检查
+
+1. 为什么在 64 位 Core i7 上，L1 d-cache 可以和 TLB 地址翻译**并行**进行（VIPT）？
+   - 点击核对：:spoiler[因为 4 KB 页面的页内偏移 VPO 占低 12 位（无需翻译，PPO = VPO），而 L1 d-cache 的块偏移 CO（6 位）+ 组索引 CI（6 位）正好也是低 12 位，可以直接用虚拟地址的低 12 位去索引 Cache 组，同时等 TLB 吐出 PPN 再比对 Tag！]
+2. 如果不放 `8/1` 序言块和 `0/1` 结尾块哨兵，隐式空闲链表在 `free` 合并时会遇到什么麻烦？
+   - 点击核对：:spoiler[释放堆首块往前读脚部、或释放堆尾块往后读头部时，可能会越界读到非法的堆外内存，必须写一堆特判分支；加上已分配的序言块和结尾块后，所有块都统一按 4 种标准合并情形处理即可。]
+3. `int *y = malloc(N * sizeof(int));` 分配出来的数组元素初始值一定是 `0` 吗？
+   - 点击核对：:spoiler[不是！malloc 绝不会自动清零内存，里面装的是上次留下的垃圾数据；需要清零请用 calloc(N, sizeof(int)) 或手动 memset。]
+
 
 - [ ] 沿虚拟地址、TLB、页表到物理地址的路径完成地址翻译。
 - [ ] 分析缺页与内存映射，再用块布局理解分配器的对齐、分割和合并。

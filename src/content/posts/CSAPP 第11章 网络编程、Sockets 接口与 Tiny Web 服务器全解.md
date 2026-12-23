@@ -14,6 +14,9 @@ description: 客户端-服务器事务模型、计算机网络层次与协议封
 
 ## 导读
 
+网络编程听起来很神秘，但拆穿之后其实特别像**“寄快递 + 打电话”**：
+- **IP 地址**是你家小区的门牌号，**DNS** 是通讯录（把“百度”翻译成门牌号），**端口号（Port）**是屋里具体哪个人接电话；
+- **Socket（套接字）**就是装在墙上的电话插座——一旦电话接通（`connect` / `accept`），内核就会给你一个普通的**文件描述符 `fd`**，接下来你像读写普通文件一样调用第 10 章的 `rio_writen` 和 `rio_readlineb`，数据就能跨越千山万水发到对方电脑上！
 
 1. **11.1–11.2 客户端-服务器编程模型与计算机网络层次**：四步客户端-服务器事务、网络主机硬件结构（网卡 DMA 与 I/O 总线）、以太网段（Hub 集线器与 48 位 MAC 地址）$\to$ 桥接以太网（Bridge 网桥自学习）$\to$ 互联网络（Router 路由器与跨网段协议封装 Encapsulation）。
 
@@ -24,7 +27,6 @@ description: 客户端-服务器事务模型、计算机网络层次与协议封
 4. **11.5–11.6 Web 服务器原理与 Tiny Web Server 实战**：Echo 回射服务器（`echoclient.c` / `echoserveri.c`）、HTTP/1.0 与 HTTP/1.1 核心差异（持久连接、`Host` 头、Chunked 分块编码）、MIME 类型与 URL 解析、CGI（通用网关接口）工作原理（`QUERY_STRING` 环境变量 + `dup2` 标准输出重定向），以及 239 行 C 代码实现的 `tiny.c` 与 `adder.c` 逐行精读。
 
 :::note[核心基石：客户端-服务器事务模型（Client-Server Transaction，Part I Slide 2）]
-
 绝大多数网络应用都建立在客户端-服务器模型（Client-Server Model）**之上。一个应用由**一个服务器进程（Server Process）**和**一个或多个客户端进程（Client Processes）组成（注意：**客户端和服务器都是运行在主机上的进程，而非主机硬件本身**，它们既可以运行在不同的物理主机上，也可以运行在同一台主机上）。每次客户端-服务器事务包含以下 4 个标准步骤：
 
 1. **Client sends request**：客户端需要服务时，向服务器发送一个请求（如同向自动售货机投币按钮），激活服务器；
@@ -34,14 +36,11 @@ description: 客户端-服务器事务模型、计算机网络层次与协议封
 3. **Server sends response**：服务器向客户端发回一个响应，并等待下一个请求；
 
 4. **Client handles response**：客户端收到响应并处理数据（如在浏览器屏幕上渲染网页）。
-
 :::
 
 :::tip[学习重点]
-
 - 沿连接建立、请求发送、响应接收的顺序理解 Socket 接口。
 - 区分字节序、地址解析和 HTTP 报文，结合 Tiny 服务器追踪静态与动态请求。
-
 :::
 
 ## 一、计算机网络硬件与协议层次（Part I Slides 3–15）
@@ -56,7 +55,9 @@ description: 客户端-服务器事务模型、计算机网络层次与协议封
 
 按地理覆盖范围，计算机网络自底向上呈层次化组织（Slides 4–9）：
 
-1. **最低层：以太网段（Ethernet Segment，Slide 5）**
+0. **超底层：系统区域网（SAN, System Area Network，Slide 4）**：覆盖一个机房或机柜集群（如超级计算机节点间的高速互联交换网络）。
+
+1. **局域网最低层：以太网段（Ethernet Segment，Slide 5）**
 
    * 覆盖一个房间或楼层，由若干台主机通过双绞线连接到一个集线器（Hub）的端口（Port）上（通常速率为 $100\text{ Mb/s}$）。
 
@@ -72,7 +73,7 @@ description: 客户端-服务器事务模型、计算机网络层次与协议封
 
 3. **最高层：互联网络（internets，小写 i，Slides 8–9）**
 
-   * 多个底层技术完全不同、彼此不兼容的局域网（LAN，如以太网、802.11 Wi-Fi）和广域网（WAN，如高速点对点光纤、T1 专线、DSL）通过专用计算机——**路由器（Router）** 物理连接在一起，构成的网际互联系统称为 **internet（小写 i）**。全球 IP 因特网（Global IP Internet，大写 I）是其最著名的实例。
+   * 多个底层技术完全不同、彼此不兼容的局域网（LAN，如以太网、802.11 Wi-Fi）和广域网（WAN，如高速点对点光纤、T1 专线、DSL）通过专用计算机——**路由器（Router）** 物理连接在一起，构成的网际互联系统称为 **internet（小写 i）**。全球 IP 因特网（Global IP Internet，大写 I）是其最著名的实例。从物理架构上看，全球因特网由多层运营商网络互联而成（Part I Slides 44–45）：顶层是高速**骨干网（Backbone）**，各骨干网在**互联网交换中心（IXP / NAP）**互联；往下连接**区域网络（Regional Networks）**，再通过**接入点（POP, Point of Presence）**连接到各地的**互联网服务提供商（ISP）**，最终接入千家万户与校园局域网。
 
 ### 1.2 跨异构网络传输的核心机制：协议封装（Encapsulation，Slides 10–12）
 
@@ -88,7 +89,7 @@ description: 客户端-服务器事务模型、计算机网络层次与协议封
 
 假设 `LAN 1` 上的主机 A（客户端）跨越一台路由器 `Router` 向 `LAN 2` 上的主机 B（服务器）发送一段数据 `data`：
 
-```
+```text title="数据包跨路由器传输的 8 步封装与解封装过程 (Slide 12)"
 Host A (LAN1)                                 Router                                 Host B (LAN2)
 [Client App]                                                                         [Server App]
      | (1) data                                                                           ^
@@ -134,7 +135,7 @@ Host A (LAN1)                                 Router                            
 
 在 C 语言中，32 位 IPv4 地址存放在结构体 `struct in_addr` 中（Slide 18）：
 
-```
+```c title="IPv4 地址结构体 (struct in_addr)"
 struct in_addr {
     uint32_t s_addr; /* MUST be in network byte order (big-endian)! */
 };
@@ -215,9 +216,7 @@ struct in_addr {
   一条 TCP 连接由它两个端点的套接字地址构成的四元组（Socket Pair）全球唯一确定：
 
   $$
-
   \text{Socket Pair} = (\texttt{cliaddr}:\texttt{cliport},\; \texttt{servaddr}:\texttt{servport})
-
   $$
 
   例如：`(128.2.194.242:51213, 208.216.181.15:80)`。这也解释了为什么同一台 Web 服务器在同一个 `80` 端口上可以同时区分成千上万个客户端连接——因为每个连接的客户端 `(cliaddr, cliport)` 都不相同！
@@ -232,7 +231,7 @@ struct in_addr {
 
 由于 Berkeley Sockets 接口诞生于 20 世纪 80 年代初，当时的 C 语言还没有通用指针 `void *`。为了让 `connect`、`bind`、`accept` 等系统调用能接收各种不同协议族（IPv4、IPv6、Unix 域套接字）的地址结构，设计者定义了一个 16 字节的**通用套接字地址结构 `struct sockaddr`**，并要求程序员在传参时将**协议专用地址结构（如 IPv4 的 `struct sockaddr_in`）强制类型转换为 `(struct sockaddr *)`**（遵循 W. Richard Stevens 的惯例，定义 `typedef struct sockaddr SA;`）：
 
-```
+```c title="通用套接字地址 sockaddr 与 IPv4 专用地址 sockaddr_in"
 typedef struct sockaddr SA;
 
 /* 1. 通用 16 字节套接字地址结构（仅用于系统调用参数强转） */
@@ -254,7 +253,7 @@ struct sockaddr_in {
 
 客户端与服务器建立连接并进行数据交互的标准调用序列如下：
 
-```
+```text title="TCP 客户端与服务器 Sockets 连接建立与会话全景图"
         客户端 (Client)                                   服务器 (Server)
   +-------------------------+                       +-------------------------+
   |      getaddrinfo        |                       |      getaddrinfo        |
@@ -304,13 +303,11 @@ struct sockaddr_in {
    * **仅服务器调用**：阻塞等待客户端的连接请求到达监听描述符 `listenfd`，一旦到达，将客户端的套接字地址填入 `addr`、地址长度填入 `*addrlen`，并**返回一个全新的已连接描述符（Connected Descriptor，`connfd`）**！
 
 :::important[概念辨析：监听描述符（`listenfd`）vs. 已连接描述符（`connfd`）（Slide 16）]
-
 * **监听描述符（Listening descriptor, `listenfd`）**：客户端连接请求的端点。由服务器在启动时**只创建一次**，并一直存在于服务器的整个生命周期中（比如始终为 `fd = 3`）。
 
 * **已连接描述符（Connected descriptor, `connfd`）**：客户端与服务器之间已经建立好的具体连接的端点。**服务器每 `accept` 接受一个客户端连接请求，内核都会创建一个新的 `connfd`**（如 `fd = 4, 5, ...`），它只在为该客户端服务期间存在，服务结束立即被 `close(connfd)` 关闭。
 
 * **为什么要区分这两者？** 为了支持能够同时处理成百上千个客户端连接的**并发服务器（Concurrent Servers）**！每次 `accept` 返回一个新的 `connfd` 后，主进程/主线程可以立刻派生一个子进程或工作线程专门通过该 `connfd` 服务该客户端，而主流程马上回到 `listenfd` 上继续 `accept` 下一个客户端。
-
 :::
 
 5. **`int connect(int clientfd, SA *addr, socklen_t addrlen)`（Slide 14）**：
@@ -323,7 +320,7 @@ struct sockaddr_in {
 
 * **优势**：**完全可重入（Reentrant，多线程安全）**，且允许编写同时兼容 IPv4 和 IPv6 的协议无关（Protocol-Independent）代码。
 
-```
+```c title="协议无关转换函数 getaddrinfo / getnameinfo 及 addrinfo 结构体"
 int getaddrinfo(const char *host,               /* 域名或点分十进制 IP（如 "www.cmu.edu" 或 NULL） */
                 const char *service,            /* 服务名或十进制端口号字符串（如 "http" 或 "80"） */
                 const struct addrinfo *hints,   /* 输入过滤条件结构体（仅可设置 family/socktype/protocol/flags） */
@@ -355,7 +352,7 @@ int getnameinfo(const SA *sa, socklen_t salen,
 
   * **服务器**：依次遍历链表中的每个 `addrinfo` 节点，调用 `socket()` 和 `bind()`，直到成功绑定为止。
 
-```
+```c title="hostinfo.c：使用 getaddrinfo 与 getnameinfo 查询域名对应的 IP 列表"
 #include "csapp.h"
 
 int main(int argc, char **argv)
@@ -390,7 +387,7 @@ int main(int argc, char **argv)
 
 CS:APP 将 `getaddrinfo` 与底层 Socket 调用封装成了两个极其优雅、完全独立于任何特定 IP 版本的辅助函数：`open_clientfd` 和 `open_listenfd`：
 
-```
+```c title="CS:APP 核心协议无关包装函数：open_clientfd 与 open_listenfd (Slides 18-24)"
 /* 1. 客户端辅助函数：与运行在 hostname:port 上的服务器建立连接并返回 clientfd */
 int open_clientfd(char *hostname, char *port) {
     int clientfd;
@@ -451,7 +448,7 @@ int open_listenfd(char *port) {
 
 有了 `open_clientfd` 和 `open_listenfd`，编写协议无关的 Echo 客户端和迭代式服务器只需短短二十几行代码（注意服务器端使用足够容纳任何协议族地址的 `struct sockaddr_storage`）：
 
-```
+```c title="迭代式 Echo 客户端与服务器完整源码 (echoclient.c / echoserveri.c)"
 /* ==================== 1. echoclient.c ==================== */
 int main(int argc, char **argv) {
     int clientfd;
@@ -534,7 +531,6 @@ Web 客户端（浏览器）与 Web 服务器基于 TCP 流连接，使用 **HTT
 | **HTTP 响应报文（Response）** | 1\. **响应状态行**：`<version> <status code> <status msg>\r\n`  2\. **零或多个响应头**：`<header name>: <header data>\r\n`  3\. **终止空行**：`\r\n`  4\. **响应体（Content Body）** | • 常见状态码：`200 OK`（成功）、`301 Moved Permanently`（永久重定向，配合 `Location:` 头）、`404 Not found`（未找到）  • 核心响应头：`Content-Type:`（说明响应体的 MIME 类型）、`Content-Length:`（说明响应体的字节长度）。 |
 
 :::tip[HTTP/1.1 相较于 HTTP/1.0 的四大核心升级（Slides 57, 60–61）]
-
 1. **支持持久连接（Persistent Connections）**：HTTP/1.0 每次请求-响应事务都要新建并断开一条 TCP 连接；HTTP/1.1 支持通过 `Connection: Keep-Alive` 在同一条 TCP 连接上连续执行多次 HTTP 事务。
 
 2. **强制要求 `Host:` 请求头**：使得同一台物理服务器（单个 IP 地址）能够同时托管多个不同域名的网站（Virtual Hosting）。
@@ -542,7 +538,6 @@ Web 客户端（浏览器）与 Web 服务器基于 TCP 流连接，使用 **HTT
 3. **支持分块传输编码（Chunked Encoding，`Transfer-Encoding: chunked`）**：标准模式要求服务器先缓冲整个响应体才能算出 `Content-Length`；而分块编码将响应体切分成若干块（Chunks），每块开头用一行十六进制数标明该块字节数（例如 `d75\r\n` 表示第一块有 $\text{0xd75} = 3445$ 字节），最后以一个长度为 `0` 的块（`0\r\n\r\n`）标识传输结束！
 
 4. **增强了缓存控制头部支持**。
-
 :::
 
 ### 4.2 CGI（通用网关接口）动态内容生成机制（Slides 41–52）
@@ -567,11 +562,11 @@ Web 客户端（浏览器）与 Web 服务器基于 TCP 流连接，使用 **HTT
 
    * 父进程（Web 服务器）先生成并发送前两行公共响应头（`HTTP/1.0 200 OK\r\n` 和 `Server: Tiny Web Server\r\n`）；
 
-   * 因为**只有 CGI 子进程自己知道最终生成的动态内容是什么类型、有多少字节**，所以 **`Content-length:`、`:Content-type:` 以及终止空行 `\r\n` 必须由 CGI 子进程自己生成并打印**！
+   * 因为**只有 CGI 子进程自己知道最终生成的动态内容是什么类型、有多少字节**，所以 **`Content-length:`、`Content-type:` 以及终止空行 `\r\n` 必须由 CGI 子进程自己生成并打印**！
 
 ### 4.3 Tiny Web Server 核心源码精读：`serve_static`、`serve_dynamic` 与 `adder.c`（Slides 40, 49–51）
 
-```
+```c title="Tiny Web Server 核心实现：serve_static、serve_dynamic 与 adder.c"
 /* ==================== 1. tiny.c：使用 mmap 零拷贝发送静态文件 ==================== */
 void serve_static(int fd, char *filename, int filesize)
 {
@@ -650,7 +645,20 @@ exit(0);
 
 * **为什么需要代理？** 当请求与响应流经代理时，代理可以执行**高速缓存（Caching，将热门页面缓存在局域网内，避免重复跨越慢速昂贵的全球网络访问源站）**、日志记录（Logging）、匿名化（Anonymization）、内容过滤（Filtering）和转码（Transcoding）。
 
-## 五、复习检查
+### 4.5 实用调试利器 `telnet` 与实验 11（多进程并发 Web 服务器）衔接
+
+- **用 `telnet` 徒手测试文本协议服务器（Part II Slides 29, 35）**：在写 Echo 服务器或 HTTP Web 服务器时，不用专门写客户端，直接在终端敲 `telnet <host> <port>`（例如 `telnet www.cmu.edu 80` 或 `telnet localhost 8000`），就可以手动输入明文 HTTP 请求行（如 `GET / HTTP/1.1` + `Host: localhost` + 两个回车），直观查看服务器返回的原始响应头和 HTML！
+- **从迭代式 Tiny 到实验 11（多进程并发 Web 服务器）**：教材中的 `tiny.c` 是**迭代式**的（一次只能服务一个请求）。在**实验 11** 中，只需把第 8 章的 `fork()` + `SIGCHLD` 非阻塞循环收尸，与 `tiny.c` 结合起来——每 `Accept` 一个新 `connfd` 就 `Fork()` 一个子进程去调用 `doit(connfd)`（子进程关 `listenfd`、服务完关 `connfd` 后 `exit(0)`，**父进程务必立刻 `Close(connfd)` 防止描述符泄漏**），就能升级成真正能同时服务多个浏览器的多进程并发 Web 服务器（原理与第 12 章 `echoserverp.c` 完全一致）！
+
+## 五、复习自测与检查
+
+1. 为什么服务器需要区分 `listenfd`（监听描述符）和 `connfd`（已连接描述符）？
+   - 点击核对：:spoiler[listenfd 在服务器整个生命周期只创建一次，专职在门口接待新连接；每 accept 一个客户端就生成一个独立的 connfd 交给子进程/工作线程去具体服务，从而让主流程立刻回到 listenfd 接待下一个客户端，实现并发！]
+2. 在 `open_listenfd` 中，为什么要设置 `SO_REUSEADDR` 套接字选项？
+   - 点击核对：:spoiler[服务器刚被终止重启时，原端口默认会处于内核保护等待期（约 30 秒），直接 bind 会报 "Address already in use"；设置 SO_REUSEADDR 可以让服务器立即重新绑定同一端口重启。]
+3. CGI 动态程序（如 `adder.c`）是怎么拿到浏览器传来的参数，又是怎么把 HTML 发回浏览器的？
+   - 点击核对：:spoiler[父进程在 fork 后的子进程里，先用 setenv("QUERY_STRING", cgiargs, 1) 把参数塞进环境变量（CGI 用 getenv 读取），再用 dup2(connfd, STDOUT_FILENO) 把标准输出重定向到客户端 Socket，于是 CGI 的 printf 就直接发给了浏览器！]
+
 
 - [ ] 沿连接建立、请求发送、响应接收的顺序理解 Socket 接口。
 - [ ] 区分字节序、地址解析和 HTTP 报文，结合 Tiny 服务器追踪静态与动态请求。

@@ -14,7 +14,9 @@ description: Unix I/O 核心接口、不足值（Short Counts）成因与处理�
 
 ## 导读
 
-
+学第 10 章，你只需要先抓住两个极其优雅的设计思想：
+- **思想一（一切皆文件）**：在 Linux 里，不管是硬盘上的文档、显示器终端、键盘，还是远在地球另一端的网络连接（Socket），内核统统把它们伪装成一串字节流，用同一套 `open`/`read`/`write`/`close` 就能读写。
+- **思想二（三张内核表）**：为什么 `fork()` 之后父子进程读同一个文件会“你读一个字、我接着读下一个字”，而自己 `open()` 两次同一个文件却互不干扰？画清楚**描述符表 $\to$ 打开文件表 $\to$ v-node 表**这三张表，所有难题迎刃而解。
 
 1. **10.1–10.4 Unix I/O 基础与不足值（Short Counts）**：“一切皆文件”哲学、文件类型与换行符（`\n` vs. `\r\n`）、目录层级与路径名、`open`/`close`/`read`/`write`/`lseek` 接口规范，以及网络编程中最容易踩坑的**不足值（Short Counts）**。
 
@@ -25,24 +27,18 @@ description: Unix I/O 核心接口、不足值（Short Counts）成因与处理�
 4. **10.10–10.12 标准 I/O、三类 I/O 函数选型法则与三道经典描述符分析题**：C 标准库 `FILE` 流缓冲与 `strace` 验证、Unix I/O vs. Standard I/O vs. RIO 优劣对比，以及讲义压轴三道 `Fun with File Descriptors`（`ffiles1.c`, `ffiles2.c`, `ffiles3.c`）逐行状态追踪。
 
 :::note[Unix 的核心抽象：“一切皆文件（Everything is a File）”]
-
 在 Linux/Unix 系统中，一个**文件（File）**本质上就是一个由 $m$ 个字节构成的序列：
 
 $$
-
 B_0, B_1, \dots, B_k, \dots, B_{m-1}
-
 $$
 
 所有的 I/O 设备都被统一抽象建模为文件：例如磁盘分区 `/dev/sda2`、终端 `/dev/tty2`，甚至连 Linux 内核映像 `/boot/vmlinuz-3.13.0-55-generic` 和内核数据结构 `/proc` 也都表示为文件！这种优雅的映射使得内核只需向上导出一套极简、统一的底层接口，即 **Unix I/O**。
-
 :::
 
 :::tip[学习重点]
-
 - 区分 Unix I/O、标准 I/O 与 RIO，正确处理不足值。
 - 用描述符表、打开文件表和 v-node 表解释 fork、dup2 与文件位置共享。
-
 :::
 
 ## 一、Unix I/O 概览与基础系统调用（Slides 3–15）
@@ -129,11 +125,9 @@ if ((nbytes = write(fd, buf, sizeof(buf))) < 0) {
 ```
 
 :::important[核心考点：为什么返回类型是带符号的 `ssize_t` 而不是无符号的 `size_t`？]
-
 - 请求读写的字节数参数 `n` 类型是无符号整数 `size_t`（在 x86-64 上为 `unsigned long`）；
 
 - 但返回值类型被定义为**有符号整数 `ssize_t`**（在 x86-64 上为 `long`），因为当系统调用出错时**必须返回 `-1`** 来指示错误！因此接收返回值的变量绝不能声明为无符号的 `size_t`，否则 `-1` 会变成全 `1` 的最大正整数，导致 `< 0` 的错误检查彻底失效。
-
 :::
 
 ### 1.3 什么是不足值（Short Counts）？何时发生？（Slide 15）
@@ -189,13 +183,11 @@ ssize_t rio_readn(int fd, void *usrbuf, size_t n)
 ```
 
 :::tip[`rio_readn` 与 `rio_writen` 的三大设计细节]
-
 1. **何时返回不足值？** `rio_writen` **绝对不会**返回不足值（只要没出错就一定写满 $n$ 字节）；`rio_readn` **只有在遇到 EOF 时**才会返回不足值（$< n$），因此只有当你明确知道要读取多少字节时才使用 `rio_readn`。
 
 2. **信号中断自动重启（Lines 11–12）**：如果进程在阻塞等待慢速 `read` 时捕获到了一个信号，从信号处理函数返回后内核会让 `read` 返回 `-1` 并将 `errno` 置为 `EINTR`。`rio_readn` 捕获到 `errno == EINTR` 后，并不将其视为致命错误，而是把 `nread` 置为 `0` 并进入下一轮 `while` 循环自动重启 `read()`！
 
 3. **指针推进**：每次成功读入 `nread` 字节后，剩余待读字节数 `nleft -= nread`，同时用户缓冲区写入指针向后推进 `bufp += nread`，防止新读入的数据覆盖前面已读入的数据。
-
 :::
 
 ### 2.2 带缓冲的 RIO 输入函数与 `rio_t` 内部实现（Slides 20–24）
@@ -239,6 +231,61 @@ int main(int argc, char **argv)
   3. 遇到换行符 **`'\n'`**（注意：`'\n'` 字符本身也会被保留存入 `usrbuf` 中，随后附上 `'\0'`）。
 
 - **混用禁忌警告（Slide 21）**：在同一个描述符 `fd` 上，`rio_readlineb` 和 `rio_readnb` 共用同一个 `rio_t` 缓冲区，因此**可以任意交错调用**；但**绝对禁止将带缓冲的 `rio_readlineb`/`rio_readnb` 与无缓冲的 `rio_readn`（或裸 `read`）在同一个 `fd` 上交错调用**！因为 `rio_t` 已经把内核文件位置往后预读了一大截，此时直接调 `rio_readn` 会跳过还在 `rio_buf` 中尚未消费的 `rio_cnt` 个字节，造成数据乱序丢失。
+
+#### 底层核心：`rio_read` 内部缓冲预读与 `rio_readlineb` 源码剖析（Slides 22–23 & 实验 10）
+
+为什么 `rio_readlineb` 既能按字节找 `'\n'` 又极其高效？秘密就在于内部静态函数 `rio_read`——**缓冲区空了才真正调一次系统调用 `read()` 批量进货，平时全在用户态内存里 `memcpy` 取货**：
+
+```c title="带缓冲 RIO 核心内部函数 rio_read 与 rio_readlineb (csapp.c, Slides 22-23)" {8-16,20-23}
+static ssize_t rio_read(rio_t *rp, char *usrbuf, size_t n)
+{
+    int cnt;
+
+    while (rp->rio_cnt <= 0) {  /* 1. 如果内部缓冲区空了，调用一次 read() 批量预读填满 */
+        rp->rio_cnt = read(rp->rio_fd, rp->rio_buf, sizeof(rp->rio_buf));
+        if (rp->rio_cnt < 0) {
+            if (errno != EINTR) /* 被信号中断 (EINTR) 则继续循环重启 read() */
+                return -1;
+        }
+        else if (rp->rio_cnt == 0) /* 遇到 EOF */
+            return 0;
+        else
+            rp->rio_bufptr = rp->rio_buf; /* 重置读指针到缓冲区开头 */
+    }
+
+    /* 2. 从内部缓冲区拷贝 min(n, rp->rio_cnt) 个字节到用户缓冲区 */
+    cnt = n;
+    if (rp->rio_cnt < n)
+        cnt = rp->rio_cnt;
+    memcpy(usrbuf, rp->rio_bufptr, cnt);
+    rp->rio_bufptr += cnt;
+    rp->rio_cnt -= cnt;
+    return cnt;
+}
+
+ssize_t rio_readlineb(rio_t *rp, void *usrbuf, size_t maxlen)
+{
+    int n, rc;
+    char c, *bufp = usrbuf;
+    for (n = 1; n < maxlen; n++) {
+        if ((rc = rio_read(rp, &c, 1)) == 1) { /* 每次从用户态缓冲取 1 字节，极快！ */
+            *bufp++ = c;
+            if (c == '\n') { n++; break; }
+        } else if (rc == 0) {
+            if (n == 1) return 0; /* EOF，一字节也没读到 */
+            else break;           /* EOF，但前面已经读到了一些字节 */
+        } else
+            return -1;            /* 出错 */
+    }
+    *bufp = 0;                    /* 末尾补 '\0' */
+    return n - 1;
+}
+```
+
+:::caution[实验 10 必踩大坑：对绑定了 `rio_t` 的 `fd` 调用 `lseek` 后怎么办？]
+在实验 10（实现带缓冲的 Web 日志读取器）中，如果你对已经绑定到 `rio_t` 的文件描述符调用了 `lseek(fd, offset, SEEK_SET)` 来跳转文件位置，内核里的 `File pos` 确实跳过去了，**但用户态 `rio_t` 缓冲区里还残留着跳转前预读的旧字节（`rio_cnt > 0`）**！
+**正确做法**：每次调用 `lseek(fd, ...)` 之后，**必须立刻重新调用一次 `rio_readinitb(&rio, fd)`**，将 `rio_cnt` 清零并重置 `rio_bufptr`，强制丢弃过期的旧缓存！
+:::
 
 ## 三、文件元数据、内核打开文件三表模型与重定向（Slides 25–34）
 
@@ -297,7 +344,7 @@ int main(int argc, char **argv)
 | **2. 打开文件表（Open file table）** | **全系统所有进程共享（Shared by all processes）** | 每次调用 `open()` 都会在表中新建一个表项，包含：<br>• **`File pos`（当前文件位置偏移量）**<br>• **`refcnt`（引用计数：当前指向该表项的描述符总数）**<br>• 指向 **v-node 表**对应表项的指针。 |
 | **3. v-node 表（v-node table）** | **全系统所有进程共享（Shared by all processes）** | 每个打开的物理文件对应唯一一个 v-node 表项，包含 `struct stat` 中的大多数静态元数据（`File access`、`File size`、`File type` 等）。 |
 
-```
+```text title="Unix 内核表示打开文件的三表模型"
  [Descriptor table]         [Open file table]          [v-node table]
  (每个进程独立一张)           (所有进程全局共享)           (所有进程全局共享)
  +------+                   +---------------+          +---------------+
@@ -313,13 +360,11 @@ int main(int argc, char **argv)
 ```
 
 :::important[看懂一切文件操作题的黄金法则：看 `File pos` 在哪张表里！]
-
 - **`File pos`（当前读写偏移量）存储在中间的“打开文件表（Open file table）”中**！
 
 - 因此，判断两个描述符 `fdA` 和 `fdB` 读写时**是否共享同一个文件偏移量（即一个读了之后另一个会不会接着往后读）**，唯一标准就是看：**它们是否指向同一个“打开文件表表项（Open file table entry）”**！
 
 - 只有当某个打开文件表表项的引用计数 `refcnt` 减至 `0` 时，内核才会销毁该打开文件表表项。
-
 :::
 
 #### 四种经典场景下的三表连接关系对比（Slides 28–34）
@@ -356,7 +401,7 @@ int main(int argc, char **argv)
 
        - 磁盘文件 File B 的打开文件表项同时被 `fd 1` 和 `fd 4` 指向，其 `refcnt` 从 `1` 增至 **`2`**！且 `fd 1` 与 `fd 4` **共享同一个 `File pos`**！
 
-     - 随后调用 `execve` 运行 `ls`（`execve` 不会改变已打开的描述符表），`ls` 向标准输出 `fd 1` 打印的所有内容就自然写入了 `foo.txt`。
+     - 随后调用 `execve` 运行 `ls`（`execve` 默认会保留所有已打开的描述符表项——**除非**用 `fcntl(fd, F_SETFD, FD_CLOEXEC)` 显式设置了 `FD_CLOEXEC` 标志，设置了该标志的描述符才会在 `execve` 时自动关闭），`ls` 向标准输出 `fd 1` 打印的所有内容就自然写入了 `foo.txt`。
 
 ## 四、标准 I/O（Standard I/O）与三套 I/O 接口选型法则（Slides 35–46）
 
@@ -414,13 +459,11 @@ int main()
 | **RIO Package**<br>(`rio_readn`, `rio_writen`, `rio_readlineb`, `rio_readnb`) | • 自动处理 Short Counts 和 `EINTR` 信号中断重启<br>• 带缓冲输入函数线程安全，专为网络流设计。 | • 需引入 `csapp.c` 包装源码。 | **读写网络套接字（Network Sockets）和管道时的唯一推荐方案**（切勿在 Socket 上使用 Standard I/O！）。 |
 
 :::caution[处理二进制文件的两大铁律（Slide 46）]
-
 在读写二进制文件（如图片、音频、可执行文件、序列化结构体）时，**绝对禁止使用以下两类函数**：
 
 1. **面向文本行的 I/O 函数**（如 `fgets`, `fscanf`, `rio_readlineb`）：因为二进制数据中随时可能偶然出现字节值 `0x0a`（恰好等于换行符 `'\n'`），文本函数会误以为一行结束而提前截断！应改用 **`rio_readn`、`rio_readnb` 或 `fread`**。
 
 2. **C 字符串处理函数**（如 `strlen`, `strcpy`, `strcat`）：因为二进制数据中包含大量值为 `0x00`（空字节 Null byte）的字节，字符串函数会将其视为字符串结尾 `'\0'` 而提前终止！应改用 `memcpy`、`memmove` 等按显式字节长度操作的函数。
-
 :::
 
 ## 五、三道经典文件描述符习题（Fun with File Descriptors）与目录读取（Slides 48–51）
@@ -450,7 +493,9 @@ int main(int argc, char *argv[])
 }
 ```
 
-:spoiler[**点击展开 `ffiles1.c` 逐行状态追踪与标准答案**]
+**自测答案**（先自己推演再点击黑幕）：:spoiler[c1 = a, c2 = a, c3 = b]
+
+**逐行状态追踪**：
 
 - **第 1 步（三次独立 `Open`）**：`fd1`、`fd2`、`fd3` 分别调用了三次 `Open`，因此在内核**打开文件表（Open file table）**中创建了三个独立的表项 $E_1, E_2, E_3$，各自的 `pos = 0`。
 
@@ -497,7 +542,9 @@ int main(int argc, char *argv[])
 }
 ```
 
-:spoiler[**点击展开 `ffiles2.c` 逐行状态追踪与标准答案**]
+**自测答案**（先自己推演再点击黑幕）：:spoiler[父进程 PID 为偶数时：Parent: c1 = a, c2 = b 且 Child: c1 = a, c2 = c；父进程 PID 为奇数时：Child: c1 = a, c2 = b 且 Parent: c1 = a, c2 = c]
+
+**逐行状态追踪**：
 
 - **第 1 步（`fork` 之前）**：父进程打开文件得到 `fd1`（对应打开文件表项 $E_1$，`pos = 0`），并调用 `Read(fd1, &c1, 1)` 读出字符 `'a'`，此时 **`c1 = 'a'`**，且 $E_1.\text{pos}$ 推进到 **`1`**。
 
@@ -536,7 +583,9 @@ int main(int argc, char *argv[])
 }
 ```
 
-:spoiler[**点击展开 `ffiles3.c` 逐行状态追踪与标准答案**]
+**自测答案**（先自己推演再点击黑幕）：:spoiler[最终文件内容为 "pqrswxyznef"（共 11 字节）]
+
+**逐行状态追踪**：
 
 1. **`fd1 = Open(..., O_CREAT|O_TRUNC|O_RDWR, ...)` + `Write(fd1, "pqrs", 4)`**：
 
